@@ -115,7 +115,7 @@ try {
     "TS and Rust WASM must agree on consistency proof",
   );
 
-  // 4) Hybrid Snapshot (VHRHYB01: Ed25519 + ML-DSA-65) -> VALID + Rust WASM agrees, then flip Classical -> both reject!
+  // 4) Hybrid Snapshot (VHRHYB01: Ed25519 + ML-DSA-65) -> VALID + Rust WASM agrees, Hexdump inspector renders regions, then flip Classical -> both reject!
   await page.click("#exHybrid");
   assert.equal(
     await page.getAttribute('[data-testid="snapshot-verdict"]', "data-verified"),
@@ -129,6 +129,24 @@ try {
   );
   const hybridText = await page.textContent("#snapResult");
   assert.ok(hybridText.includes("VHRHYB01"), "Hybrid badge should be shown");
+  assert.equal(await page.isDisabled("#snapDownloadBin"), false, ".snap download button enabled");
+  assert.equal(await page.isDisabled("#snapDownloadPub"), false, ".pub.pem download button enabled");
+
+  // Open color-coded Hexdump inspector and verify Classical + PQC hybrid regions & interactive highlighting
+  await page.click("#snapHexdumpDetails summary");
+  assert.ok(
+    (await page.locator('[data-testid="snapshot-hexdump"] .hex-chip.hex-k-sig-classical').count()) === 1,
+    "Hexdump should show Classical signature chip",
+  );
+  assert.ok(
+    (await page.locator('[data-testid="snapshot-hexdump"] .hex-chip.hex-k-sig-pqc').count()) === 1,
+    "Hexdump should show Post-Quantum signature chip",
+  );
+  await page.click('[data-testid="snapshot-hexdump"] .hex-chip.hex-k-sig-classical');
+  assert.ok(
+    (await page.locator('[data-testid="snapshot-hexdump"] .hex-chip-active').count()) === 1,
+    "Clicking a hexdump region chip highlights it",
+  );
 
   await page.click("#tamperSnapClassical");
   assert.equal(
@@ -206,7 +224,52 @@ try {
     "Playground-signed hybrid snapshot should verify VALID",
   );
 
-  // 10) Language switcher EN <-> DE updates DOM in-place without errors
+  // 10) .mmrbundle ZIP export from Playground + full round-trip re-import via #bundleFileInput!
+  await page.click('.mode-switch button[data-mode="playground"]');
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.click("#pgBundleBtn"),
+  ]);
+  assert.equal(download.suggestedFilename(), "playground-audit.mmrbundle");
+  const dlPath = await download.path();
+  assert.ok(dlPath && fs.existsSync(dlPath), "Downloaded .mmrbundle exists on disk");
+  const zipMagic = fs.readFileSync(dlPath).subarray(0, 2).toString("ascii");
+  assert.equal(zipMagic, "PK", ".mmrbundle is a valid PKZIP archive");
+
+  // Clear everything and re-import the exact downloaded .mmrbundle file!
+  await page.click("#snapClearBtn");
+  await page.setInputFiles("#bundleFileInput", dlPath);
+  await page.waitForSelector('[data-testid="snapshot-verdict"][data-verified="true"]', { timeout: 10_000 });
+  assert.equal(
+    await page.getAttribute('[data-testid="snapshot-second-opinion"]', "data-agree"),
+    "true",
+    "TS and Rust WASM must agree on re-imported .mmrbundle snapshot",
+  );
+  await page.click('.mode-switch button[data-mode="proof"]');
+  assert.equal(
+    await page.getAttribute('[data-testid="proof-verdict"]', "data-verified"),
+    "true",
+    "Re-imported .mmrbundle inclusion proof must verify VALID",
+  );
+  assert.equal(
+    await page.getAttribute('[data-testid="proof-second-opinion"]', "data-agree"),
+    "true",
+    "TS and Rust WASM must agree on re-imported .mmrbundle proof",
+  );
+  await page.click('.mode-switch button[data-mode="playground"]');
+  assert.equal(
+    await page.getAttribute('[data-testid="log-verdict"]', "data-verified"),
+    "true",
+    "Re-imported .mmrbundle SecureLog must verify VALID",
+  );
+  assert.equal(
+    await page.getAttribute('[data-testid="log-second-opinion"]', "data-agree"),
+    "true",
+    "TS and Rust WASM must agree on re-imported .mmrbundle SecureLog",
+  );
+
+  // 11) Language switcher EN <-> DE updates DOM in-place without errors
+  await page.click('.mode-switch button[data-mode="snapshot"]');
   await page.selectOption("#langSelect", "de");
   assert.equal(await page.evaluate(() => document.documentElement.lang), "de");
   const deText = await page.textContent("#snapResult");
@@ -215,7 +278,7 @@ try {
   assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join("; ")}`);
   assert.deepEqual(externalRequests, [], `App must make zero external requests: ${externalRequests.join(", ")}`);
 
-  console.log(`MMRValidator Chromium E2E PASS (${browser.version()} — all 10 browser checks passed, 0 external requests).`);
+  console.log(`MMRValidator Chromium E2E PASS (${browser.version()} — all 11 browser checks passed, 0 external requests).`);
 } finally {
   if (browser) await browser.close();
   server.close();

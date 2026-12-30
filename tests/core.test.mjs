@@ -164,4 +164,97 @@ describe("MMRValidator core browser library invariants", () => {
     assert.equal(snapRes.localSignatureValid, true);
     assert.equal(snapRes.algorithmName, "HybridEd25519MlDsa65");
   });
+
+  it("packs and unpacks .mmrbundle ZIP archives and rejects CRC-32 tampering", async () => {
+    const path = await import("node:path");
+    const { fileURLToPath } = await import("node:url");
+    const esbuild = await import("esbuild");
+    const __dirname = path.dirname(fileURLToPath(import.meta.url));
+    const built = esbuild.buildSync({
+      entryPoints: [path.resolve(__dirname, "../src/bundle.ts")],
+      bundle: true,
+      format: "esm",
+      platform: "neutral",
+      write: false,
+    });
+    const modUrl = `data:text/javascript;base64,${Buffer.from(built.outputFiles[0].contents).toString("base64")}`;
+    const { crc32, exportMmrBundle, importMmrBundle } = await import(modUrl);
+
+    assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
+
+    const original = {
+      proofJson: JSON.stringify({ Format: "VHRPRF01", Type: "inclusion" }),
+      snapshotBytes: new Uint8Array([0x56, 0x48, 0x52, 0x53, 0x47, 0x4e, 0x30, 0x31, 0xaa, 0xbb]),
+      publicKeyPem: "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----",
+      ersBytes: new Uint8Array([0x30, 0x03, 0x02, 0x01, 0x01]),
+      log: {
+        mmrDat: new Uint8Array([1, 2, 3, 4]),
+        logDat: new Uint8Array([5, 6, 7, 8]),
+        logIdx: new Uint8Array([0, 0, 0, 0, 0, 0, 0, 16]),
+      },
+    };
+    const zip = exportMmrBundle(original);
+    assert.equal(zip[0], 0x50); // 'P'
+    assert.equal(zip[1], 0x4b); // 'K'
+
+    const unpacked = await importMmrBundle(zip);
+    assert.equal(unpacked.manifest?.Format, "VHRBND01");
+    assert.equal(unpacked.proofJson, original.proofJson);
+    assert.equal(hex(unpacked.snapshotBytes), hex(original.snapshotBytes));
+    assert.equal(unpacked.publicKeyPem.trim(), original.publicKeyPem.trim());
+    assert.equal(hex(unpacked.ersBytes), hex(original.ersBytes));
+    assert.equal(hex(unpacked.log.mmrDat), hex(original.log.mmrDat));
+
+    // Flip 1 bit inside snapshot.snap payload inside the ZIP -> CRC-32 mismatch MUST reject!
+    const snapMarker = Buffer.from([0x56, 0x48, 0x52, 0x53, 0x47, 0x4e, 0x30, 0x31]);
+    const idx = Buffer.from(zip).indexOf(snapMarker);
+    assert.ok(idx > 0);
+    const tampered = new Uint8Array(zip);
+    tampered[idx + 8] ^= 0x01;
+    await assert.rejects(() => importMmrBundle(tampered), /CRC-32 mismatch/i);
+  });
+
+  it("annotates Hybrid VHRHYB01 VHRSGN01 snapshots into classical and PQC byte regions", async () => {
+    const path = await import("node:path");
+    const { fileURLToPath } = await import("node:url");
+    const esbuild = await import("esbuild");
+    const __dirname = path.dirname(fileURLToPath(import.meta.url));
+    const built = esbuild.buildSync({
+      entryPoints: [path.resolve(__dirname, "../src/hexdump.ts")],
+      bundle: true,
+      format: "esm",
+      platform: "neutral",
+      write: false,
+    });
+    const modUrl = `data:text/javascript;base64,${Buffer.from(built.outputFiles[0].contents).toString("base64")}`;
+    const { annotateSignedSnapshotBytes } = await import(modUrl);
+
+    const signer = LocalSignerFactory.generate(SignatureAlgorithm.HybridEd25519MlDsa65);
+    const record = new SnapshotRecord({
+      mmrSize: 8n,
+      leafCount: 5n,
+      hashAlgorithmId: SnapshotRecord.HASH_ALG_SHA256,
+      root: new Uint8Array(32).fill(0x77),
+      createdAt: new Date(1_700_000_000_000),
+      nonce: new Uint8Array(16).fill(0x02),
+      signerId: "hexdump-unit-test",
+    });
+    const signed = new SignedSnapshot({
+      record,
+      rfc3161Token: null,
+      localSignatureAlgorithmOid: signer.algorithmOid,
+      localSignature: signer.sign(record.toCanonicalBytes()),
+      signerCertificateDer: null,
+    });
+    signer.close?.();
+
+    const raw = signed.serialize();
+    const regions = annotateSignedSnapshotBytes(raw);
+    assert.ok(regions.some((r) => r.kind === "magic" && r.start === 0 && r.end === 8));
+    assert.ok(regions.some((r) => r.kind === "record"));
+    assert.ok(regions.some((r) => r.kind === "oid"));
+    assert.ok(regions.some((r) => r.kind === "sig-classical" && r.end - r.start === 64));
+    assert.ok(regions.some((r) => r.kind === "sig-pqc" && r.end - r.start === 3309));
+    assert.equal(regions[regions.length - 1].end, raw.length);
+  });
 });

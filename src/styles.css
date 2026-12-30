@@ -231,6 +231,93 @@ button {
   font-weight: 700;
 }
 
+/* Color-coded Hexdump Inspector */
+.hexdump-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.hex-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.hex-chip {
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.hex-chip .hex-off {
+  font-family: var(--mono);
+  opacity: 0.72;
+  margin-left: 3px;
+}
+
+.hex-chip-active {
+  outline: 2px solid var(--accent);
+}
+
+.hex-grid {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  background: var(--panel);
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  max-height: 300px;
+  overflow-y: auto;
+  white-space: pre;
+}
+
+.hex-addr {
+  color: var(--muted);
+  user-select: none;
+}
+
+.hex-ascii {
+  border-left: 1px solid var(--border-soft);
+  padding-left: 8px;
+}
+
+.hex-b {
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.hex-b-active {
+  outline: 1px solid var(--accent);
+  font-weight: 700;
+}
+
+.hex-k-magic { background: var(--accent-soft); color: var(--accent); }
+.hex-k-record { background: var(--ok-bg); color: var(--ok-fg); }
+.hex-k-tsa { background: var(--warn-bg); color: var(--warn-fg); }
+.hex-k-oid { background: var(--role-bg); color: var(--role-fg); }
+.hex-k-sig { background: var(--pqc-bg); color: var(--pqc-fg); }
+.hex-k-sig-classical { background: var(--hybrid-bg); color: var(--hybrid-fg); }
+.hex-k-sig-pqc { background: var(--pqc-bg); color: var(--pqc-fg); }
+.hex-k-cert { background: var(--role-bg); color: var(--role-fg); }
+.hex-k-len { color: var(--muted); }
+
+.hex-trunc {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
 .headline {
   justify-content: space-between;
 }
@@ -288,6 +375,30 @@ button {
   flex-direction: column;
   gap: 12px;
   margin: 0 0 18px;
+}
+
+.controls-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bundle-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.bundle-status {
+  font-size: 0.83rem;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--text);
 }
 
 .mode-switch {

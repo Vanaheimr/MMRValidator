@@ -41,41 +41,54 @@
     </header>
 
     <main class="wrap">
-      <!-- Mode Switch + Examples -->
+      <!-- Mode Switch + Bundle Actions + Examples -->
       <section class="controls" aria-label="Mode and examples">
-        <div class="mode-switch" role="tablist" aria-label="Validator mode">
-          <button
-            id="modeProofBtn"
-            type="button"
-            role="tab"
-            aria-selected="true"
-            class="active"
-            data-mode="proof"
-            data-de="Beweis prüfen (VHRPRF01)"
-          >
-            Verify Proof (VHRPRF01)
-          </button>
-          <button
-            id="modeSnapshotBtn"
-            type="button"
-            role="tab"
-            aria-selected="false"
-            data-mode="snapshot"
-            data-de="Snapshot &amp; ERS (VHRSGN01)"
-          >
-            Snapshot &amp; ERS (VHRSGN01)
-          </button>
-          <button
-            id="modePlaygroundBtn"
-            type="button"
-            role="tab"
-            aria-selected="false"
-            data-mode="playground"
-            data-de="MMR Playground &amp; Log-Inspektor"
-          >
-            MMR Playground &amp; Log Inspector
-          </button>
+        <div class="controls-top">
+          <div class="mode-switch" role="tablist" aria-label="Validator mode">
+            <button
+              id="modeProofBtn"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              class="active"
+              data-mode="proof"
+              data-de="Beweis prüfen (VHRPRF01)"
+            >
+              Verify Proof (VHRPRF01)
+            </button>
+            <button
+              id="modeSnapshotBtn"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              data-mode="snapshot"
+              data-de="Snapshot &amp; ERS (VHRSGN01)"
+            >
+              Snapshot &amp; ERS (VHRSGN01)
+            </button>
+            <button
+              id="modePlaygroundBtn"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              data-mode="playground"
+              data-de="MMR Playground &amp; Log-Inspektor"
+            >
+              MMR Playground &amp; Log Inspector
+            </button>
+          </div>
+
+          <div class="bundle-actions">
+            <label class="file-btn">
+              <span data-de=".mmrbundle öffnen">Open .mmrbundle</span>
+              <input id="bundleFileInput" type="file" accept=".mmrbundle,.zip,application/zip" hidden />
+            </label>
+            <button type="button" id="bundleExportBtn" class="secondary-btn" data-de=".mmrbundle exportieren">
+              Export .mmrbundle
+            </button>
+          </div>
         </div>
+        <div id="bundleStatus" class="bundle-status" hidden></div>
 
         <div class="examples">
           <span class="examples-label" data-de="Beispiele:">Examples:</span>
@@ -157,9 +170,14 @@
           <div class="card">
             <div class="card-head">
               <h2 data-de="Prüfergebnis">Verification Result</h2>
-              <button type="button" id="proofDownloadReport" class="ghost-btn" disabled data-de="Bericht (.json)">
-                Report (.json)
-              </button>
+              <div class="btn-row">
+                <button type="button" id="proofDownloadJson" class="ghost-btn" disabled data-de=".vhrprf01.json">
+                  .vhrprf01.json
+                </button>
+                <button type="button" id="proofDownloadReport" class="ghost-btn" disabled data-de="Bericht (.json)">
+                  Report (.json)
+                </button>
+              </div>
             </div>
             <div id="proofResult" class="result-area">
               <p class="empty-hint" data-de="Füge ein VHRPRF01-Beweis-JSON ein oder wähle oben ein Beispiel.">
@@ -253,9 +271,14 @@
           <div class="card">
             <div class="card-head">
               <h2 data-de="Kryptographischer Prüfbericht">Cryptographic Verification Report</h2>
-              <button type="button" id="snapDownloadReport" class="ghost-btn" disabled data-de="Bericht (.json)">
-                Report (.json)
-              </button>
+              <div class="btn-row">
+                <button type="button" id="snapDownloadBin" class="ghost-btn" disabled>.snap</button>
+                <button type="button" id="snapDownloadPub" class="ghost-btn" disabled>.pub.pem</button>
+                <button type="button" id="snapDownloadErs" class="ghost-btn" disabled>.ers</button>
+                <button type="button" id="snapDownloadReport" class="ghost-btn" disabled data-de="Bericht (.json)">
+                  Report (.json)
+                </button>
+              </div>
             </div>
             <div id="snapResult" class="result-area">
               <p class="empty-hint" data-de="Lade einen signierten Snapshot oder wähle oben eines der Hybrid-/PQC-/ERS-Beispiele.">
@@ -263,6 +286,12 @@
               </p>
             </div>
             <div id="snapSecondOpinion" class="opinion-wrap" hidden></div>
+            <details class="advanced-box" id="snapHexdumpDetails" hidden>
+              <summary data-de="Byte-Inspektor &amp; Hexdump (VHRSGN01 / VHRHYB01)">
+                Byte Inspector &amp; Hexdump (VHRSGN01 / VHRHYB01)
+              </summary>
+              <div id="snapHexdumpWrap"></div>
+            </details>
           </div>
         </div>
       </section>
@@ -306,6 +335,9 @@
             </button>
             <button type="button" id="pgProveBtn" class="secondary-btn" data-de="Beweis exportieren">
               Prove Latest Leaf
+            </button>
+            <button type="button" id="pgBundleBtn" class="secondary-btn" data-de="Audit-.mmrbundle erzeugen">
+              Download .mmrbundle
             </button>
           </div>
 

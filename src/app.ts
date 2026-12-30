@@ -1,4 +1,5 @@
 import {
+  DefaultFrameFormat,
   InMemoryMmrStore,
   LocalSignerFactory,
   MerkleMountainRange,
@@ -8,7 +9,9 @@ import {
   SignedSnapshot,
   SnapshotRecord,
 } from "@vanaheimr/mmr/browser";
+import { exportMmrBundle, importMmrBundle, type MmrBundleContents } from "./bundle.js";
 import { bytesToHex, shortHex, utf8ToBytes } from "./bytes.js";
+import { annotateSignedSnapshotBytes, renderAnnotatedHexdump, type ByteRegion } from "./hexdump.js";
 import {
   buildExampleConsistencyProofJson,
   buildExampleErsBundle,
@@ -52,8 +55,15 @@ let lastProofView: ProofVerificationView | null = null;
 let lastProofOpinion: SecondOpinionResult | null = null;
 let lastSnapView: SnapshotVerificationView | null = null;
 let lastSnapOpinion: SecondOpinionResult | null = null;
+let lastSnapBytes: Uint8Array | null = null;
+let lastSnapErsBytes: Uint8Array | null = null;
+let lastSnapRegions: ByteRegion[] = [];
+let lastHexMaxBytes = 512;
+let lastHexActiveRegion: string | undefined;
 let lastLogView: SecureLogInspectionView | null = null;
 let lastLogOpinion: SecondOpinionResult | null = null;
+let lastLogFilesBin: { mmrDat: Uint8Array; logDat: Uint8Array; logIdx: Uint8Array; producersIdx?: Uint8Array } | null =
+  null;
 let lastLogFilesHex: { mmrDatHex: string; logDatHex: string; logIdxHex: string; producersIdxHex?: string } | null =
   null;
 
@@ -78,14 +88,19 @@ function escapeHtml(s: string): string {
     .replaceAll('"', "&quot;");
 }
 
-function downloadJson(filename: string, obj: unknown): void {
-  const blob = new Blob([JSON.stringify(obj, null, 2) + "\n"], { type: "application/json" });
+function downloadBlob(filename: string, data: Uint8Array | string, mime: string): void {
+  const part = typeof data === "string" ? data : new Uint8Array(data);
+  const blob = new Blob([part], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function downloadJson(filename: string, obj: unknown): void {
+  downloadBlob(filename, JSON.stringify(obj, null, 2) + "\n", "application/json");
 }
 
 function setMode(mode: Mode): void {
@@ -114,6 +129,7 @@ function renderProofView(view: ProofVerificationView): void {
   const svgWrap = el("proofSvgWrap");
   const dlBtn = el<HTMLButtonElement>("proofDownloadReport");
   dlBtn.disabled = false;
+  el<HTMLButtonElement>("proofDownloadJson").disabled = false;
 
   const title = view.verified ? m.valid : m.invalid;
   const typeLabel = view.type === "inclusion" ? m.inclusionProof : m.consistencyProof;
@@ -445,6 +461,38 @@ function renderSnapshotView(view: SnapshotVerificationView): void {
   container.innerHTML = html;
 }
 
+function renderSnapshotHexdump(): void {
+  const details = el<HTMLDetailsElement>("snapHexdumpDetails");
+  const wrap = el("snapHexdumpWrap");
+  if (!lastSnapBytes || lastSnapBytes.length === 0) {
+    details.hidden = true;
+    wrap.innerHTML = "";
+    return;
+  }
+  details.hidden = false;
+  wrap.innerHTML = renderAnnotatedHexdump(
+    lastSnapBytes,
+    lastSnapRegions,
+    currentLang,
+    lastHexMaxBytes,
+    lastHexActiveRegion,
+  );
+  for (const chip of wrap.querySelectorAll<HTMLButtonElement>(".hex-chip")) {
+    chip.addEventListener("click", () => {
+      const id = chip.dataset.regionId;
+      lastHexActiveRegion = lastHexActiveRegion === id ? undefined : id;
+      renderSnapshotHexdump();
+    });
+  }
+  const expandBtn = wrap.querySelector<HTMLButtonElement>('[data-action="expand-hexdump"]');
+  if (expandBtn) {
+    expandBtn.addEventListener("click", () => {
+      lastHexMaxBytes = lastSnapBytes ? lastSnapBytes.length : 512;
+      renderSnapshotHexdump();
+    });
+  }
+}
+
 function runSnapshotVerification(): void {
   const snapText = el<HTMLTextAreaElement>("snapHexInput").value.trim();
   if (!snapText) return;
@@ -452,6 +500,13 @@ function runSnapshotVerification(): void {
   try {
     snapshotBytes = parseBinaryText(snapText);
   } catch (err) {
+    lastSnapBytes = null;
+    lastSnapErsBytes = null;
+    lastSnapRegions = [];
+    el<HTMLButtonElement>("snapDownloadBin").disabled = true;
+    el<HTMLButtonElement>("snapDownloadPub").disabled = true;
+    el<HTMLButtonElement>("snapDownloadErs").disabled = true;
+    renderSnapshotHexdump();
     lastSnapView = {
       parsed: false,
       overallValid: false,
@@ -495,6 +550,15 @@ function runSnapshotVerification(): void {
   const signerTrustPem = el<HTMLTextAreaElement>("signerTrustInput").value;
   const tsaTrustPem = el<HTMLTextAreaElement>("tsaTrustInput").value;
 
+  lastSnapBytes = snapshotBytes;
+  lastSnapErsBytes = ersBytes;
+  lastSnapRegions = annotateSignedSnapshotBytes(snapshotBytes);
+  lastHexMaxBytes = 512;
+  lastHexActiveRegion = undefined;
+  el<HTMLButtonElement>("snapDownloadBin").disabled = false;
+  el<HTMLButtonElement>("snapDownloadPub").disabled = pubKeyPem.trim().length === 0;
+  el<HTMLButtonElement>("snapDownloadErs").disabled = !ersBytes || ersBytes.length === 0;
+
   lastSnapView = verifySnapshotBundle({
     snapshotBytes,
     publicKeyPem: pubKeyPem,
@@ -521,6 +585,7 @@ function runSnapshotVerification(): void {
   }
   renderSnapshotView(lastSnapView);
   renderSecondOpinion("snapSecondOpinion", lastSnapOpinion, "snapshot-second-opinion");
+  renderSnapshotHexdump();
 }
 
 // ============================================================================
@@ -680,6 +745,7 @@ function init(): void {
     if (lastProofOpinion) renderSecondOpinion("proofSecondOpinion", lastProofOpinion, "proof-second-opinion");
     if (lastSnapView) renderSnapshotView(lastSnapView);
     if (lastSnapOpinion) renderSecondOpinion("snapSecondOpinion", lastSnapOpinion, "snapshot-second-opinion");
+    if (lastSnapBytes) renderSnapshotHexdump();
     renderPlayground();
   });
 
@@ -701,7 +767,12 @@ function init(): void {
     el("proofSvgWrap").hidden = true;
     renderSecondOpinion("proofSecondOpinion", null, "proof-second-opinion");
     el<HTMLButtonElement>("proofDownloadReport").disabled = true;
+    el<HTMLButtonElement>("proofDownloadJson").disabled = true;
     el("proofResult").innerHTML = "";
+  });
+  el("proofDownloadJson").addEventListener("click", () => {
+    const raw = el<HTMLTextAreaElement>("proofJsonInput").value.trim();
+    if (raw) downloadBlob("proof.vhrprf01.json", raw + "\n", "application/json");
   });
   el("proofDownloadReport").addEventListener("click", () => {
     if (lastProofView) downloadJson("mmr-proof-validation-report.json", lastProofView.report);
@@ -737,9 +808,26 @@ function init(): void {
     el<HTMLTextAreaElement>("ersHexInput").value = "";
     lastSnapView = null;
     lastSnapOpinion = null;
+    lastSnapBytes = null;
+    lastSnapErsBytes = null;
+    lastSnapRegions = [];
     renderSecondOpinion("snapSecondOpinion", null, "snapshot-second-opinion");
+    renderSnapshotHexdump();
     el<HTMLButtonElement>("snapDownloadReport").disabled = true;
+    el<HTMLButtonElement>("snapDownloadBin").disabled = true;
+    el<HTMLButtonElement>("snapDownloadPub").disabled = true;
+    el<HTMLButtonElement>("snapDownloadErs").disabled = true;
     el("snapResult").innerHTML = "";
+  });
+  el("snapDownloadBin").addEventListener("click", () => {
+    if (lastSnapBytes) downloadBlob("snapshot.snap", lastSnapBytes, "application/octet-stream");
+  });
+  el("snapDownloadPub").addEventListener("click", () => {
+    const pem = el<HTMLTextAreaElement>("pubKeyInput").value.trim();
+    if (pem) downloadBlob("public.pub.pem", pem + "\n", "application/x-pem-file");
+  });
+  el("snapDownloadErs").addEventListener("click", () => {
+    if (lastSnapErsBytes) downloadBlob("evidence.ers", lastSnapErsBytes, "application/octet-stream");
   });
   el("snapDownloadReport").addEventListener("click", () => {
     if (lastSnapView) downloadJson("mmr-snapshot-validation-report.json", lastSnapView.report);
@@ -897,6 +985,12 @@ function init(): void {
         logIdx,
         producersIdx: byName.get("producers.idx") ?? null,
       });
+      lastLogFilesBin = {
+        mmrDat,
+        logDat,
+        logIdx,
+        producersIdx: byName.get("producers.idx"),
+      };
       lastLogFilesHex = {
         mmrDatHex: bytesToHex(mmrDat),
         logDatHex: bytesToHex(logDat),
@@ -942,10 +1036,217 @@ function init(): void {
   el("exErs").addEventListener("click", () => loadSnapExample(buildExampleErsBundle()));
   el("exTampered").addEventListener("click", () => loadSnapExample(buildExampleHybridSnapshot(true)));
 
+  // .mmrbundle Import & Export
+  const showBundleStatus = (text: string) => {
+    const box = el("bundleStatus");
+    box.textContent = text;
+    box.hidden = false;
+  };
+
+  const applyImportedBundle = (bundle: MmrBundleContents) => {
+    const loaded: string[] = [];
+    if (bundle.proofJson) {
+      el<HTMLTextAreaElement>("proofJsonInput").value = bundle.proofJson;
+      el<HTMLInputElement>("proofRootOverride").value = "";
+      el<HTMLInputElement>("proofOldRootOverride").value = "";
+      runProofVerification();
+      loaded.push("proof");
+    }
+    if (bundle.snapshotBytes) {
+      el<HTMLTextAreaElement>("snapHexInput").value = bytesToHex(bundle.snapshotBytes);
+      el<HTMLTextAreaElement>("pubKeyInput").value = bundle.publicKeyPem ?? "";
+      el<HTMLTextAreaElement>("signerTrustInput").value = bundle.signerTrustPem ?? "";
+      el<HTMLTextAreaElement>("tsaTrustInput").value = bundle.tsaTrustPem ?? "";
+      el<HTMLTextAreaElement>("ersHexInput").value = bundle.ersBytes ? bytesToHex(bundle.ersBytes) : "";
+      el<HTMLDetailsElement>("advancedTrustDetails").open = Boolean(bundle.ersBytes || bundle.signerTrustPem);
+      runSnapshotVerification();
+      loaded.push("snapshot");
+    }
+    if (bundle.log) {
+      const view = inspectSecureLogFiles(bundle.log);
+      lastLogFilesBin = bundle.log;
+      lastLogFilesHex = {
+        mmrDatHex: bytesToHex(bundle.log.mmrDat),
+        logDatHex: bytesToHex(bundle.log.logDat),
+        logIdxHex: bytesToHex(bundle.log.logIdx),
+        producersIdxHex: bundle.log.producersIdx ? bytesToHex(bundle.log.producersIdx) : undefined,
+      };
+      loadInspectedLogIntoPlayground(view);
+      loaded.push("log");
+    }
+    if (bundle.snapshotBytes) setMode("snapshot");
+    else if (bundle.proofJson) setMode("proof");
+    else if (bundle.log) setMode("playground");
+
+    showBundleStatus(
+      currentLang === "de"
+        ? `.mmrbundle geladen (${loaded.join(", ") || "leer"}).`
+        : `Loaded .mmrbundle (${loaded.join(", ") || "empty"}).`,
+    );
+  };
+
+  el<HTMLInputElement>("bundleFileInput").addEventListener("change", async (ev) => {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const bundle = await importMmrBundle(bytes);
+      applyImportedBundle(bundle);
+    } catch (err) {
+      showBundleStatus(`Error loading .mmrbundle: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      input.value = "";
+    }
+  });
+
+  // Global drag-and-drop support for .mmrbundle / .zip archives anywhere on the page
+  document.addEventListener("dragover", (e) => {
+    if (e.dataTransfer?.types?.includes("Files")) e.preventDefault();
+  });
+  document.addEventListener("drop", async (e) => {
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+    const lower = file.name.toLowerCase();
+    if (!lower.endsWith(".mmrbundle") && !lower.endsWith(".zip")) return;
+    e.preventDefault();
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const bundle = await importMmrBundle(bytes);
+      applyImportedBundle(bundle);
+    } catch (err) {
+      showBundleStatus(`Error loading .mmrbundle: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  });
+
+  el("bundleExportBtn").addEventListener("click", () => {
+    const contents: MmrBundleContents = {};
+    const proofText = el<HTMLTextAreaElement>("proofJsonInput").value.trim();
+    if (proofText) contents.proofJson = proofText;
+    if (lastSnapBytes) contents.snapshotBytes = lastSnapBytes;
+    const pub = el<HTMLTextAreaElement>("pubKeyInput").value.trim();
+    if (pub) contents.publicKeyPem = pub;
+    const st = el<HTMLTextAreaElement>("signerTrustInput").value.trim();
+    if (st) contents.signerTrustPem = st;
+    const tt = el<HTMLTextAreaElement>("tsaTrustInput").value.trim();
+    if (tt) contents.tsaTrustPem = tt;
+    if (lastSnapErsBytes) contents.ersBytes = lastSnapErsBytes;
+    if (lastLogFilesBin) contents.log = lastLogFilesBin;
+    const zip = exportMmrBundle(contents);
+    downloadBlob("audit.mmrbundle", zip, "application/zip");
+    showBundleStatus(
+      currentLang === "de"
+        ? `audit.mmrbundle exportiert (${zip.length} Bytes).`
+        : `Exported audit.mmrbundle (${zip.length} bytes).`,
+    );
+  });
+
+  // Playground: build a complete self-contained verifiable .mmrbundle (SecureLog + Proof + Signed Snapshot)
+  el("pgBundleBtn").addEventListener("click", () => {
+    const algName = el<HTMLSelectElement>("pgSignAlg").value as SignatureAlgorithm;
+    const signer = LocalSignerFactory.generate(algName);
+    const hasher = new Sha256MmrHasher();
+    const store = new InMemoryMmrStore(32);
+    const mmr = new MerkleMountainRange(store, hasher);
+
+    const preamble = new Uint8Array(16);
+    preamble.set(utf8ToBytes("VHRLOG01"), 0);
+    const logParts: Uint8Array[] = [preamble];
+    const idxParts: Uint8Array[] = [];
+    let offset = 16n;
+    const baseTs = BigInt(Date.now()) * 1000n;
+    const payloads = pgPayloads.length > 0 ? pgPayloads : ["empty-playground-entry-0"];
+
+    for (let i = 0; i < payloads.length; i++) {
+      const pBytes = utf8ToBytes(payloads[i]!);
+      const frame = new Uint8Array(DefaultFrameFormat.instance.headerSize + pBytes.length);
+      DefaultFrameFormat.instance.encodeHeader(frame, baseTs + BigInt(i) * 1000n, pBytes.length);
+      frame.set(pBytes, DefaultFrameFormat.instance.headerSize);
+      mmr.append(frame);
+      logParts.push(frame);
+      const offBuf = new Uint8Array(8);
+      new DataView(offBuf.buffer).setBigInt64(0, offset, false);
+      idxParts.push(offBuf);
+      offset += BigInt(frame.length);
+    }
+
+    const mmrHdr = new Uint8Array(16);
+    mmrHdr.set(utf8ToBytes("VHRMMR01"), 0);
+    new DataView(mmrHdr.buffer).setInt32(8, 1, false);
+    new DataView(mmrHdr.buffer).setInt32(12, 32, false);
+    const mmrParts: Uint8Array[] = [mmrHdr];
+    for (let pos = 1n; pos <= mmr.size; pos++) mmrParts.push(store.get(pos));
+
+    const concat = (parts: Uint8Array[]) => {
+      const total = parts.reduce((s, p) => s + p.length, 0);
+      const out = new Uint8Array(total);
+      let o = 0;
+      for (const p of parts) {
+        out.set(p, o);
+        o += p.length;
+      }
+      return out;
+    };
+
+    const root = mmr.computeRoot();
+    const proof = mmr.createInclusionProof(mmr.leafCount - 1n);
+    const proofJson = JSON.stringify(
+      {
+        Format: "VHRPRF01",
+        Type: "inclusion",
+        LeafIndex: Number(proof.leafIndex),
+        LeafPosition: Number(proof.leafPosition),
+        MmrSize: Number(proof.mmrSize),
+        Root: bytesToHex(root),
+        LeafHash: bytesToHex(proof.leafHash),
+        Path: proof.path.map(bytesToHex),
+        Peaks: proof.peaks.map(bytesToHex),
+        PeakIndex: proof.peakIndex,
+      },
+      null,
+      2,
+    );
+
+    const record = new SnapshotRecord({
+      mmrSize: mmr.size,
+      leafCount: mmr.leafCount,
+      hashAlgorithmId: SnapshotRecord.HASH_ALG_SHA256,
+      root,
+      createdAt: new Date(),
+      nonce: crypto.getRandomValues(new Uint8Array(16)),
+      signerId: "playground-bundle@vanaheimr",
+      attributes: { generator: "MMRValidator", entries: String(mmr.leafCount) },
+    });
+    const signed = new SignedSnapshot({
+      record,
+      rfc3161Token: null,
+      localSignatureAlgorithmOid: signer.algorithmOid,
+      localSignature: signer.sign(record.toCanonicalBytes()),
+      signerCertificateDer: null,
+    });
+    const pubPem = LocalSignerFactory.exportPublicKeyPem(signer);
+    signer.close?.();
+
+    const bundle: MmrBundleContents = {
+      proofJson,
+      snapshotBytes: signed.serialize(),
+      publicKeyPem: pubPem,
+      log: {
+        mmrDat: concat(mmrParts),
+        logDat: concat(logParts),
+        logIdx: concat(idxParts),
+      },
+    };
+    const zip = exportMmrBundle(bundle);
+    downloadBlob("playground-audit.mmrbundle", zip, "application/zip");
+    applyImportedBundle(bundle);
+  });
+
   el("exLog").addEventListener("click", () => {
     setMode("playground");
     const logEx = buildExampleGoldenSecureLog();
     const view = inspectSecureLogFiles(logEx);
+    lastLogFilesBin = logEx;
     lastLogFilesHex = {
       mmrDatHex: bytesToHex(logEx.mmrDat),
       logDatHex: bytesToHex(logEx.logDat),

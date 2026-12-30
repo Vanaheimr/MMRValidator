@@ -16,14 +16,19 @@ Built on **two independent implementations** running side-by-side in the browser
 1. **Verify Proof (`VHRPRF01`)** — Paste or drop an Inclusion or Consistency proof JSON exported by `vmmr prove` (`.NET`, `TypeScript`, or `Rust`):
    - Cryptographic verification against the embedded or overridden Expected Root / Old Root / New Root.
    - Interactive **SVG Merkle Mountain & Proof Diagram** highlighting the target leaf, sibling path nodes, peaks, and right-to-left peak bagging.
-   - **1-Bit Tamper Lab** (`LeafHash` / `Path` / `Root`) and downloadable Validation Report JSON (`v1`).
+   - **1-Bit Tamper Lab** (`LeafHash` / `Path` / `Root`), one-click `.vhrprf01.json` download, and downloadable Validation Report JSON (`v1`).
 2. **Signed Snapshot & ERS (`VHRSGN01` / RFC 3161 / RFC 4998)** — Drop or paste a `.snap` file (binary, hex, or Base64), SPKI public key PEM, optional X.509 trust anchors, and optional RFC 4998 `.ers` Evidence Record:
    - Verifies all **22 signature algorithms** — classical ECDSA (P-256/384/521), Ed25519, Ed448, FIPS 204 ML-DSA (44/65/87), FIPS 205 SLH-DSA-SHA2 (128s/f–256s/f), and all **8 Hybrid (`VHRHYB01`) Classical + Post-Quantum** algorithms.
    - Inspects `SnapshotRecord` (`VHRSNAP1` / `VHRSNAP2`) fields and canonical audit attributes, embedded RFC 3161 `TimeStampToken`, embedded X.509 signer certificate chain, and multi-chain RFC 4998 `EvidenceRecord` renewals (§5.1 + §5.2).
-   - **1-Bit Tamper Lab** allowing independent bit flips in the `Record`, `Classical Sig`, or `PQC Sig` half of hybrid signatures.
+   - **Interactive Color-Coded Hexdump & Byte-Offset Inspector** breaking down every `VHRSGN01` envelope region (`Magic`, `SnapshotRecord`, `RFC 3161 Token`, `Algorithm OID`, `Classical Sig`, `Post-Quantum Sig`, `X.509 Cert`) with clickable highlight chips.
+   - **1-Bit Tamper Lab** (`Record`, `Classical Sig`, `PQC Sig`) and one-click `.snap`, `.pub.pem`, `.ers`, and Validation Report downloads.
 3. **MMR Playground & SecureLog Inspector** —
    - Drop real on-disk `SecureLog` files (`mmr.dat`, `log.dat`, `log.idx`, optional `producers.idx`) for 100% client-side hash verification and replay-protection inspection.
-   - Or append live entries in the browser, click any SVG mountain node to inspect its 1-based position, height, and SHA-256 hash, export `VHRPRF01` proofs, and sign snapshots directly in the browser.
+   - Or append live entries in the browser, click any SVG mountain node to inspect its 1-based position, height, and SHA-256 hash, export `VHRPRF01` proofs, sign snapshots directly in the browser, or download a complete self-contained verifiable **`.mmrbundle`** archive.
+
+## Portable `.mmrbundle` Audit Archives (`VHRBND01`)
+
+Click **Open `.mmrbundle`** (or drag-and-drop a `.mmrbundle` anywhere on the page) to load a standard PKZIP audit bundle containing `manifest.json`, `proof.vhrprf01.json`, `snapshot.snap`, `public.pub.pem`, trust anchors, `evidence.ers`, and `log/{mmr.dat,log.dat,log.idx,producers.idx}` in one step — or click **Export `.mmrbundle`** to package your active artifacts for offline sharing and verification.
 
 ## Language & Theme
 
