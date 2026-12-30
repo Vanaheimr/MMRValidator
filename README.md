@@ -3,6 +3,9 @@
 [![CI](https://github.com/Vanaheimr/MMRValidator/actions/workflows/ci.yml/badge.svg)](https://github.com/Vanaheimr/MMRValidator/actions/workflows/ci.yml)
 [![Nightly](https://github.com/Vanaheimr/MMRValidator/actions/workflows/nightly.yml/badge.svg)](https://github.com/Vanaheimr/MMRValidator/actions/workflows/nightly.yml)
 [![Conformance CI](https://img.shields.io/github/actions/workflow/status/Vanaheimr/MMRConformanceTests/ci.yml?branch=master&label=Conformance%20CI)](https://github.com/Vanaheimr/MMRConformanceTests/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-vanaheimr.github.io%2FMMRValidator-2563eb)](https://vanaheimr.github.io/MMRValidator/)
+
+**Live WebApp:** **[https://vanaheimr.github.io/MMRValidator/](https://vanaheimr.github.io/MMRValidator/)**
 
 A static single-page browser validator for **Vanaheimr Merkle Mountain Range (MMR)** artifacts, in the spirit of [MetrologicalCBORValidator](https://github.com/Vanaheimr/MetrologicalCBORValidator). Everything runs 100% locally inside your browser with a strict Content Security Policy (`connect-src 'self'`; zero external requests); nothing is ever uploaded anywhere.
 
