@@ -4,9 +4,12 @@
 [![Nightly](https://github.com/Vanaheimr/MMRValidator/actions/workflows/nightly.yml/badge.svg)](https://github.com/Vanaheimr/MMRValidator/actions/workflows/nightly.yml)
 [![Conformance CI](https://img.shields.io/github/actions/workflow/status/Vanaheimr/MMRConformanceTests/ci.yml?branch=master&label=Conformance%20CI)](https://github.com/Vanaheimr/MMRConformanceTests/actions/workflows/ci.yml)
 
-A static single-page browser validator for **Vanaheimr Merkle Mountain Range (MMR)** artifacts, in the spirit of [MetrologicalCBORValidator](https://github.com/Vanaheimr/MetrologicalCBORValidator). Everything runs 100% locally inside your browser with a strict Content Security Policy (`connect-src 'none'`); nothing is ever uploaded anywhere.
+A static single-page browser validator for **Vanaheimr Merkle Mountain Range (MMR)** artifacts, in the spirit of [MetrologicalCBORValidator](https://github.com/Vanaheimr/MetrologicalCBORValidator). Everything runs 100% locally inside your browser with a strict Content Security Policy (`connect-src 'self'`; zero external requests); nothing is ever uploaded anywhere.
 
-Built on [`@vanaheimr/mmr/browser`](https://github.com/Vanaheimr/MerkleMountainRange.TS) (pure-TypeScript `@noble/*` cryptography — zero Node.js dependencies).
+Built on **two independent implementations** running side-by-side in the browser:
+
+- **TypeScript:** [`@vanaheimr/mmr/browser`](https://github.com/Vanaheimr/MerkleMountainRange.TS) (pure-TypeScript `@noble/*` cryptography)
+- **Rust / WebAssembly Second Opinion:** [`vanaheimr-mmr`](https://github.com/Vanaheimr/MerkleMountainRange.RS) compiled to `wasm32-unknown-unknown` (`dist/second-opinion.wasm`, zero external imports) — automatically cross-checks every `VHRPRF01` proof, `VHRSGN01`/`VHRHYB01` snapshot, RFC 3161 timestamp, RFC 4998 Evidence Record, and `SecureLog` and flags any disagreement!
 
 ## Modes
 

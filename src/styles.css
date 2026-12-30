@@ -136,11 +136,99 @@ button {
 }
 
 .headline,
+.header-right,
 .language {
   display: flex;
   align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.wasm-pill {
+  font-size: 0.78rem;
+  font-weight: 650;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel-inset);
+  color: var(--muted);
+}
+
+.wasm-pill.wasm-ready {
+  background: var(--hybrid-bg);
+  color: var(--hybrid-fg);
+  border-color: var(--ok-border);
+}
+
+.wasm-pill.wasm-err {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  border-color: var(--warn-border);
+}
+
+.opinion-wrap {
+  margin-top: 4px;
+}
+
+.opinion-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--panel-inset);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.opinion-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.opinion-head h3 {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+
+.opinion-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.opinion-table th,
+.opinion-table td {
+  padding: 4px 7px;
+  border-bottom: 1px solid var(--border-soft);
+  text-align: left;
+  vertical-align: top;
+}
+
+.opinion-table th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.opinion-table td.mono {
+  font-family: var(--mono);
+  word-break: break-all;
+}
+
+.agree-ok {
+  color: var(--ok-fg);
+  font-weight: 700;
+}
+
+.agree-diff {
+  color: var(--error-fg);
+  font-weight: 700;
 }
 
 .headline {

@@ -26,6 +26,13 @@ import {
 } from "./i18n.js";
 import { computeInclusionSiblingPositions, renderMountainSvg } from "./svg-mountain.js";
 import {
+  compareLogOpinion,
+  compareProofOpinion,
+  compareSnapshotOpinion,
+  loadRustSecondOpinionModule,
+  type SecondOpinionResult,
+} from "./second-opinion.js";
+import {
   flipBitInProofJson,
   flipBitInSnapshot,
   inspectSecureLogFiles,
@@ -40,9 +47,15 @@ import {
 type Mode = "proof" | "snapshot" | "playground";
 
 let currentLang: Lang = detectInitialLanguage();
+let rustWasmModule: WebAssembly.Module | null = null;
 let lastProofView: ProofVerificationView | null = null;
+let lastProofOpinion: SecondOpinionResult | null = null;
 let lastSnapView: SnapshotVerificationView | null = null;
+let lastSnapOpinion: SecondOpinionResult | null = null;
 let lastLogView: SecureLogInspectionView | null = null;
+let lastLogOpinion: SecondOpinionResult | null = null;
+let lastLogFilesHex: { mmrDatHex: string; logDatHex: string; logIdxHex: string; producersIdxHex?: string } | null =
+  null;
 
 // Interactive Playground state
 const pgHasher = new Sha256MmrHasher();
@@ -168,14 +181,94 @@ function renderProofView(view: ProofVerificationView): void {
   }
 }
 
+function renderSecondOpinion(
+  containerId: string,
+  opinion: SecondOpinionResult | null,
+  testId: string,
+): void {
+  const wrap = el(containerId);
+  if (!opinion) {
+    wrap.hidden = true;
+    wrap.innerHTML = "";
+    return;
+  }
+  wrap.hidden = false;
+  if (!opinion.available) {
+    wrap.innerHTML = `<div class="opinion-card"><div class="opinion-head"><h3>Second Opinion (Rust/WASM)</h3><span class="badge badge-warn">${escapeHtml(opinion.error ?? "Unavailable")}</span></div></div>`;
+    return;
+  }
+
+  const isDe = currentLang === "de";
+  const badgeText = opinion.allAgree
+    ? isDe
+      ? `Übereinstimmung (${opinion.rows.length}/${opinion.rows.length})`
+      : `Agreement (${opinion.rows.length}/${opinion.rows.length})`
+    : isDe
+      ? `Abweichung (${opinion.disagreeCount} von ${opinion.rows.length})`
+      : `Disagreement (${opinion.disagreeCount} of ${opinion.rows.length})`;
+  const badgeClass = opinion.allAgree ? "badge-ok" : "badge-err";
+  const heading = isDe
+    ? "Zweitmeinung — TypeScript vs. Rust (WebAssembly)"
+    : "Second Opinion — TypeScript vs. Rust (WebAssembly)";
+
+  const rowsHtml = opinion.rows
+    .map((r) => {
+      const lbl = isDe ? r.labelDe : r.labelEn;
+      const tsDisplay = r.typescript.length > 26 ? shortHex(r.typescript, 12, 8) : r.typescript;
+      const rsDisplay = r.rust.length > 26 ? shortHex(r.rust, 12, 8) : r.rust;
+      return `<tr>
+        <td>${escapeHtml(lbl)}</td>
+        <td class="mono" title="${escapeHtml(r.typescript)}">${escapeHtml(tsDisplay)}</td>
+        <td class="mono" title="${escapeHtml(r.rust)}">${escapeHtml(rsDisplay)}</td>
+        <td class="${r.agree ? "agree-ok" : "agree-diff"}">${r.agree ? "✓" : "✗"}</td>
+      </tr>`;
+    })
+    .join("");
+
+  wrap.innerHTML = `
+    <div class="opinion-card" data-testid="${testId}" data-agree="${String(opinion.allAgree)}">
+      <div class="opinion-head">
+        <h3>${escapeHtml(heading)}</h3>
+        <span class="badge ${badgeClass}">${escapeHtml(badgeText)}</span>
+      </div>
+      <div class="entry-table-wrap">
+        <table class="opinion-table">
+          <thead>
+            <tr>
+              <th>${isDe ? "Prüfung" : "Check"}</th>
+              <th>TypeScript (@vanaheimr/mmr)</th>
+              <th>Rust (vanaheimr-mmr WASM)</th>
+              <th>${isDe ? "Gleich" : "Match"}</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
 function runProofVerification(): void {
   const jsonText = el<HTMLTextAreaElement>("proofJsonInput").value.trim();
   if (!jsonText) return;
-  lastProofView = verifyProofJson(jsonText, {
+  const overrides = {
     rootHex: el<HTMLInputElement>("proofRootOverride").value,
     oldRootHex: el<HTMLInputElement>("proofOldRootOverride").value,
-  });
+  };
+  lastProofView = verifyProofJson(jsonText, overrides);
+  lastProofOpinion = rustWasmModule
+    ? compareProofOpinion(rustWasmModule, lastProofView, jsonText, overrides)
+    : null;
+  if (lastProofOpinion) {
+    lastProofView.report.secondOpinion = {
+      engine: "vanaheimr-mmr (Rust/wasm32)",
+      allAgree: lastProofOpinion.allAgree,
+      disagreeCount: lastProofOpinion.disagreeCount,
+      rust: lastProofOpinion.rustRaw,
+    };
+  }
   renderProofView(lastProofView);
+  renderSecondOpinion("proofSecondOpinion", lastProofOpinion, "proof-second-opinion");
 }
 
 // ============================================================================
@@ -398,14 +491,36 @@ function runSnapshotVerification(): void {
     }
   }
 
+  const pubKeyPem = el<HTMLTextAreaElement>("pubKeyInput").value;
+  const signerTrustPem = el<HTMLTextAreaElement>("signerTrustInput").value;
+  const tsaTrustPem = el<HTMLTextAreaElement>("tsaTrustInput").value;
+
   lastSnapView = verifySnapshotBundle({
     snapshotBytes,
-    publicKeyPem: el<HTMLTextAreaElement>("pubKeyInput").value,
-    signerTrustPem: el<HTMLTextAreaElement>("signerTrustInput").value,
-    tsaTrustPem: el<HTMLTextAreaElement>("tsaTrustInput").value,
+    publicKeyPem: pubKeyPem,
+    signerTrustPem,
+    tsaTrustPem,
     ersBytes,
   });
+  lastSnapOpinion = rustWasmModule
+    ? compareSnapshotOpinion(rustWasmModule, lastSnapView, {
+        snapshotHex: bytesToHex(snapshotBytes),
+        publicKeyPem: pubKeyPem,
+        signerTrustPem,
+        tsaTrustPem,
+        ersHex: ersBytes ? bytesToHex(ersBytes) : undefined,
+      })
+    : null;
+  if (lastSnapOpinion) {
+    lastSnapView.report.secondOpinion = {
+      engine: "vanaheimr-mmr (Rust/wasm32)",
+      allAgree: lastSnapOpinion.allAgree,
+      disagreeCount: lastSnapOpinion.disagreeCount,
+      rust: lastSnapOpinion.rustRaw,
+    };
+  }
   renderSnapshotView(lastSnapView);
+  renderSecondOpinion("snapSecondOpinion", lastSnapOpinion, "snapshot-second-opinion");
 }
 
 // ============================================================================
@@ -461,7 +576,9 @@ function renderPlayground(): void {
   // Render entry table (or SecureLog inspection if loaded)
   if (lastLogView) {
     renderLogInspection(lastLogView);
+    renderSecondOpinion("logSecondOpinion", lastLogOpinion, "log-second-opinion");
   } else if (pgPayloads.length > 0) {
+    renderSecondOpinion("logSecondOpinion", null, "log-second-opinion");
     const rows = pgPayloads
       .map((p, idx) => {
         const pos = Number(MmrPosition.leafIndexToPosition(BigInt(idx)));
@@ -558,8 +675,11 @@ function init(): void {
     currentLang = langSelect.value === "de" ? "de" : "en";
     saveLanguage(currentLang);
     applyDomLanguage(currentLang);
+    updateWasmBadge();
     if (lastProofView) renderProofView(lastProofView);
+    if (lastProofOpinion) renderSecondOpinion("proofSecondOpinion", lastProofOpinion, "proof-second-opinion");
     if (lastSnapView) renderSnapshotView(lastSnapView);
+    if (lastSnapOpinion) renderSecondOpinion("snapSecondOpinion", lastSnapOpinion, "snapshot-second-opinion");
     renderPlayground();
   });
 
@@ -577,7 +697,9 @@ function init(): void {
     el<HTMLInputElement>("proofRootOverride").value = "";
     el<HTMLInputElement>("proofOldRootOverride").value = "";
     lastProofView = null;
+    lastProofOpinion = null;
     el("proofSvgWrap").hidden = true;
+    renderSecondOpinion("proofSecondOpinion", null, "proof-second-opinion");
     el<HTMLButtonElement>("proofDownloadReport").disabled = true;
     el("proofResult").innerHTML = "";
   });
@@ -614,6 +736,8 @@ function init(): void {
     el<HTMLTextAreaElement>("tsaTrustInput").value = "";
     el<HTMLTextAreaElement>("ersHexInput").value = "";
     lastSnapView = null;
+    lastSnapOpinion = null;
+    renderSecondOpinion("snapSecondOpinion", null, "snapshot-second-opinion");
     el<HTMLButtonElement>("snapDownloadReport").disabled = true;
     el("snapResult").innerHTML = "";
   });
@@ -773,6 +897,12 @@ function init(): void {
         logIdx,
         producersIdx: byName.get("producers.idx") ?? null,
       });
+      lastLogFilesHex = {
+        mmrDatHex: bytesToHex(mmrDat),
+        logDatHex: bytesToHex(logDat),
+        logIdxHex: bytesToHex(logIdx),
+        producersIdxHex: byName.has("producers.idx") ? bytesToHex(byName.get("producers.idx")!) : undefined,
+      };
       loadInspectedLogIntoPlayground(view);
     } catch (err) {
       el("pgLogInspection").innerHTML = `<div class="verdict verdict-error">${escapeHtml(err instanceof Error ? err.message : String(err))}</div>`;
@@ -816,6 +946,12 @@ function init(): void {
     setMode("playground");
     const logEx = buildExampleGoldenSecureLog();
     const view = inspectSecureLogFiles(logEx);
+    lastLogFilesHex = {
+      mmrDatHex: bytesToHex(logEx.mmrDat),
+      logDatHex: bytesToHex(logEx.logDat),
+      logIdxHex: bytesToHex(logEx.logIdx),
+      producersIdxHex: bytesToHex(logEx.producersIdx),
+    };
     loadInspectedLogIntoPlayground(view);
   });
 
@@ -828,10 +964,41 @@ function init(): void {
   ]);
   el<HTMLTextAreaElement>("proofJsonInput").value = buildExampleInclusionProofJson();
   runProofVerification();
+
+  // Load independent Rust/WASM second-opinion verifier asynchronously
+  void loadRustSecondOpinionModule("./second-opinion.wasm")
+    .then((mod) => {
+      rustWasmModule = mod;
+      updateWasmBadge();
+      if (lastProofView) runProofVerification();
+      if (lastSnapView) runSnapshotVerification();
+      if (lastLogView && lastLogFilesHex) {
+        lastLogOpinion = compareLogOpinion(rustWasmModule, lastLogView, lastLogFilesHex);
+        renderSecondOpinion("logSecondOpinion", lastLogOpinion, "log-second-opinion");
+      }
+    })
+    .catch((err) => {
+      const badge = el("wasmStatusBadge");
+      badge.className = "wasm-pill wasm-err";
+      badge.textContent = `Rust/WASM: ${err instanceof Error ? err.message : "unavailable"}`;
+    });
+}
+
+function updateWasmBadge(): void {
+  const badge = el("wasmStatusBadge");
+  if (!rustWasmModule) return;
+  badge.className = "wasm-pill wasm-ready";
+  badge.dataset.ready = "true";
+  badge.textContent =
+    currentLang === "de" ? "Rust/WASM Zweitmeinung: aktiv" : "Rust/WASM Second Opinion: active";
 }
 
 function loadInspectedLogIntoPlayground(view: SecureLogInspectionView): void {
   lastLogView = view;
+  lastLogOpinion =
+    rustWasmModule && lastLogFilesHex
+      ? compareLogOpinion(rustWasmModule, view, lastLogFilesHex)
+      : null;
   pgStore = new InMemoryMmrStore(32);
   for (let p = 1; p <= view.mmrSize; p++) {
     const h = view.nodeHashes.get(p);

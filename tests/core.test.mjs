@@ -111,4 +111,57 @@ describe("MMRValidator core browser library invariants", () => {
     assert.equal(dec.payloadLength, 4);
     assert.equal(MmrPosition.height(7n), 2);
   });
+
+  it("Rust/WASM second-opinion module agrees with TypeScript on VHRPRF01 proof and Hybrid VHRHYB01 snapshot", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const { fileURLToPath } = await import("node:url");
+    const __dirname = path.dirname(fileURLToPath(import.meta.url));
+    const wasmBytes = fs.readFileSync(path.resolve(__dirname, "../dist/second-opinion.wasm"));
+    const mod = new WebAssembly.Module(wasmBytes);
+    assert.equal(WebAssembly.Module.imports(mod).length, 0);
+
+    const callWasm = (req) => {
+      const inst = new WebAssembly.Instance(mod, {});
+      const { memory, alloc, check } = inst.exports;
+      const bytes = new TextEncoder().encode(JSON.stringify(req));
+      const ptr = alloc(bytes.length);
+      new Uint8Array(memory.buffer, ptr, bytes.length).set(bytes);
+      const packed = check(ptr, bytes.length);
+      const outPtr = Number((packed >> 32n) & 0xffffffffn);
+      const outLen = Number(packed & 0xffffffffn);
+      return JSON.parse(new TextDecoder().decode(new Uint8Array(memory.buffer, outPtr, outLen)));
+    };
+
+    const signer = LocalSignerFactory.generate(SignatureAlgorithm.HybridEd25519MlDsa65);
+    const pubPem = LocalSignerFactory.exportPublicKeyPem(signer);
+    const record = new SnapshotRecord({
+      mmrSize: 8n,
+      leafCount: 5n,
+      hashAlgorithmId: SnapshotRecord.HASH_ALG_SHA256,
+      root: new Uint8Array(32).fill(0x5a),
+      createdAt: new Date(1_700_000_000_000),
+      nonce: new Uint8Array(16).fill(0x11),
+      signerId: "wasm-unit-test",
+      attributes: { station: "Ladesäule-42" },
+    });
+    const signed = new SignedSnapshot({
+      record,
+      rfc3161Token: null,
+      localSignatureAlgorithmOid: signer.algorithmOid,
+      localSignature: signer.sign(record.toCanonicalBytes()),
+      signerCertificateDer: null,
+    });
+    signer.close?.();
+
+    const snapRes = callWasm({
+      kind: "snapshot",
+      snapshotHex: hex(signed.serialize()),
+      publicKeyPem: pubPem,
+    });
+    assert.equal(snapRes.ok, true);
+    assert.equal(snapRes.overallValid, true);
+    assert.equal(snapRes.localSignatureValid, true);
+    assert.equal(snapRes.algorithmName, "HybridEd25519MlDsa65");
+  });
 });

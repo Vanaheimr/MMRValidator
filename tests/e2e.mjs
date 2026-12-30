@@ -14,6 +14,7 @@ const MIME = {
   ".map": "application/json; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".wasm": "application/wasm",
 };
 
 function startStaticServer() {
@@ -75,33 +76,56 @@ try {
 
   await page.goto(url, { waitUntil: "networkidle" });
 
+  // 0) Wait for independent Rust/WASM second-opinion module to load and verify agreement!
+  await page.waitForSelector('[data-testid="wasm-status"][data-ready="true"]', { timeout: 15_000 });
+  assert.equal(
+    await page.getAttribute('[data-testid="proof-second-opinion"]', "data-agree"),
+    "true",
+    "TS and Rust WASM must agree on initial inclusion proof",
+  );
+
   // 1) Initial load verifies Inclusion Proof example automatically
   const initVerdict = await page.getAttribute('[data-testid="proof-verdict"]', "data-verified");
   assert.equal(initVerdict, "true", "Initial inclusion proof should verify true");
   assert.ok((await page.locator("#proofSvgWrap svg .svg-node").count()) >= 12, "SVG mountain nodes rendered");
 
-  // 2) 1-Bit Tamper Lab flips LeafHash -> immediately INVALID!
+  // 2) 1-Bit Tamper Lab flips LeafHash -> immediately INVALID (and Rust WASM agrees it's INVALID!)
   await page.click("#tamperProofLeaf");
   assert.equal(
     await page.getAttribute('[data-testid="proof-verdict"]', "data-verified"),
     "false",
     "Tampered proof should be INVALID",
   );
+  assert.equal(
+    await page.getAttribute('[data-testid="proof-second-opinion"]', "data-agree"),
+    "true",
+    "TS and Rust WASM must agree on tampered proof rejection",
+  );
 
-  // 3) Consistency Proof example -> VALID
+  // 3) Consistency Proof example -> VALID + Rust WASM agrees
   await page.click("#exConsistency");
   assert.equal(
     await page.getAttribute('[data-testid="proof-verdict"]', "data-verified"),
     "true",
     "Consistency proof example should be VALID",
   );
+  assert.equal(
+    await page.getAttribute('[data-testid="proof-second-opinion"]', "data-agree"),
+    "true",
+    "TS and Rust WASM must agree on consistency proof",
+  );
 
-  // 4) Hybrid Snapshot (VHRHYB01: Ed25519 + ML-DSA-65) -> VALID, then flip Classical & PQC halves -> INVALID
+  // 4) Hybrid Snapshot (VHRHYB01: Ed25519 + ML-DSA-65) -> VALID + Rust WASM agrees, then flip Classical -> both reject!
   await page.click("#exHybrid");
   assert.equal(
     await page.getAttribute('[data-testid="snapshot-verdict"]', "data-verified"),
     "true",
     "Hybrid VHRHYB01 snapshot should be VALID",
+  );
+  assert.equal(
+    await page.getAttribute('[data-testid="snapshot-second-opinion"]', "data-agree"),
+    "true",
+    "TS and Rust WASM must agree on Hybrid VHRHYB01 snapshot",
   );
   const hybridText = await page.textContent("#snapResult");
   assert.ok(hybridText.includes("VHRHYB01"), "Hybrid badge should be shown");
@@ -112,39 +136,64 @@ try {
     "false",
     "Tampered classical half of hybrid snapshot must be INVALID",
   );
+  assert.equal(
+    await page.getAttribute('[data-testid="snapshot-second-opinion"]', "data-agree"),
+    "true",
+    "TS and Rust WASM must agree on tampered hybrid snapshot rejection",
+  );
 
-  // 5) PQC SLH-DSA-SHA2-128f snapshot -> VALID
+  // 5) PQC SLH-DSA-SHA2-128f snapshot -> VALID + pure-Rust FIPS 205 WASM agrees!
   await page.click("#exSlhDsa");
   assert.equal(
     await page.getAttribute('[data-testid="snapshot-verdict"]', "data-verified"),
     "true",
     "SLH-DSA-128f snapshot should be VALID",
   );
+  assert.equal(
+    await page.getAttribute('[data-testid="snapshot-second-opinion"]', "data-agree"),
+    "true",
+    "TS and pure-Rust FIPS 205 WASM must agree on SLH-DSA-128f snapshot",
+  );
 
-  // 6) Snapshot + RFC 3161 + Multi-chain RFC 4998 ERS -> VALID
+  // 6) Snapshot + RFC 3161 + Multi-chain RFC 4998 ERS -> VALID + Rust WASM agrees!
   await page.click("#exErs");
   assert.equal(
     await page.getAttribute('[data-testid="snapshot-verdict"]', "data-verified"),
     "true",
     "Snapshot + RFC 3161 + RFC 4998 ERS example should be VALID",
   );
+  assert.equal(
+    await page.getAttribute('[data-testid="snapshot-second-opinion"]', "data-agree"),
+    "true",
+    "TS and Rust WASM must agree on RFC 3161 + multi-chain RFC 4998 ERS bundle",
+  );
   const ersText = await page.textContent("#snapResult");
   assert.ok(ersText.includes("RFC 4998 Evidence Record (2 chain(s), 3 ATS)"), "ERS multi-chain timeline rendered");
 
-  // 7) Tampered example -> INVALID
+  // 7) Tampered example -> INVALID + Rust WASM agrees
   await page.click("#exTampered");
   assert.equal(
     await page.getAttribute('[data-testid="snapshot-verdict"]', "data-verified"),
     "false",
     "Tampered example should be INVALID",
   );
+  assert.equal(
+    await page.getAttribute('[data-testid="snapshot-second-opinion"]', "data-agree"),
+    "true",
+    "TS and Rust WASM must agree on tampered example",
+  );
 
-  // 8) Golden SecureLog Inspector -> VALID + 5 entries + replay protection
+  // 8) Golden SecureLog Inspector -> VALID + 5 entries + Rust WASM agrees!
   await page.click("#exLog");
   assert.equal(
     await page.getAttribute('[data-testid="log-verdict"]', "data-verified"),
     "true",
     "Golden SecureLog example should be VALID",
+  );
+  assert.equal(
+    await page.getAttribute('[data-testid="log-second-opinion"]', "data-agree"),
+    "true",
+    "TS and Rust WASM must agree on Golden SecureLog verification",
   );
 
   // 9) Interactive Playground: append new entry + Sign Hybrid in-browser -> switches to Snapshot & verifies VALID!

@@ -6,8 +6,8 @@ Guidance for AI coding agents working in this repository (`Vanaheimr/MMRValidato
 
 `MMRValidator` is a 100% static, zero-telemetry client-side browser validator for Vanaheimr **Merkle Mountain Range (MMR)** artifacts (in the visual and architectural spirit of `Vanaheimr/MetrologicalCBORValidator`), deployed to GitHub Pages (`https://vanaheimr.github.io/MMRValidator/`):
 
-- Built on `@vanaheimr/mmr/browser` and `@vanaheimr/mmr/asn1` (pure-TypeScript `@noble/*` cryptography)
-- Bundled with `esbuild` into a minimal static `dist/` directory (`index.html`, `app.js`, `app.js.map`, `styles.css`, `LICENSE`, `NOTICE`)
+- Built on `@vanaheimr/mmr/browser` + `@vanaheimr/mmr/asn1` (pure-TS `@noble/*`) **and** an independent **Rust/WebAssembly Second Opinion** (`rust/second-opinion` → `dist/second-opinion.wasm`, `vanaheimr-mmr` compiled to `wasm32-unknown-unknown` with 0 imports)
+- Bundled with `esbuild` + `cargo` into a minimal static `dist/` directory (`index.html`, `app.js`, `app.js.map`, `styles.css`, `second-opinion.wasm`, `LICENSE`, `NOTICE`)
 - Three interactive modes:
   1. **Verify Proof (`VHRPRF01`)** — Inclusion & Consistency proof verification, interactive SVG mountain/proof diagram, 1-Bit Tamper Lab, JSON validation report export
   2. **Snapshot & ERS (`VHRSGN01` / RFC 3161 / RFC 4998)** — Verification across all 22 algorithms (Classical, PQC ML-DSA/SLH-DSA, and all 8 `VHRHYB01` Hybrids), X.509 certificate & trust-anchor inspection, RFC 3161 timestamp, multi-chain RFC 4998 ERS timeline, and 1-Bit Tamper Lab (`Record` / `Classical Sig` / `PQC Sig`)

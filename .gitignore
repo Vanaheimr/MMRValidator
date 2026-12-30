@@ -2,6 +2,7 @@ node_modules/
 dist/
 coverage/
 artifacts/
+rust/second-opinion/target/
 *.log
 *.tgz
 .DS_Store

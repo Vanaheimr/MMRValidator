@@ -1,0 +1,27 @@
+[package]
+name = "second-opinion"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.89"
+license = "Apache-2.0"
+description = "Independent Rust/WebAssembly second-opinion verifier for Vanaheimr MMRValidator"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+vanaheimr-mmr = { git = "https://github.com/Vanaheimr/MerkleMountainRange.RS.git", branch = "master", default-features = false }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+hex = "0.4"
+getrandom = "0.4"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]
