@@ -1,0 +1,50 @@
+# Merkle Mountain Range Validator
+
+[![CI](https://github.com/Vanaheimr/MMRValidator/actions/workflows/ci.yml/badge.svg)](https://github.com/Vanaheimr/MMRValidator/actions/workflows/ci.yml)
+[![Nightly](https://github.com/Vanaheimr/MMRValidator/actions/workflows/nightly.yml/badge.svg)](https://github.com/Vanaheimr/MMRValidator/actions/workflows/nightly.yml)
+[![Conformance CI](https://img.shields.io/github/actions/workflow/status/Vanaheimr/MMRConformanceTests/ci.yml?branch=master&label=Conformance%20CI)](https://github.com/Vanaheimr/MMRConformanceTests/actions/workflows/ci.yml)
+
+A static single-page browser validator for **Vanaheimr Merkle Mountain Range (MMR)** artifacts, in the spirit of [MetrologicalCBORValidator](https://github.com/Vanaheimr/MetrologicalCBORValidator). Everything runs 100% locally inside your browser with a strict Content Security Policy (`connect-src 'none'`); nothing is ever uploaded anywhere.
+
+Built on [`@vanaheimr/mmr/browser`](https://github.com/Vanaheimr/MerkleMountainRange.TS) (pure-TypeScript `@noble/*` cryptography — zero Node.js dependencies).
+
+## Modes
+
+1. **Verify Proof (`VHRPRF01`)** — Paste or drop an Inclusion or Consistency proof JSON exported by `vmmr prove` (`.NET`, `TypeScript`, or `Rust`):
+   - Cryptographic verification against the embedded or overridden Expected Root / Old Root / New Root.
+   - Interactive **SVG Merkle Mountain & Proof Diagram** highlighting the target leaf, sibling path nodes, peaks, and right-to-left peak bagging.
+   - **1-Bit Tamper Lab** (`LeafHash` / `Path` / `Root`) and downloadable Validation Report JSON (`v1`).
+2. **Signed Snapshot & ERS (`VHRSGN01` / RFC 3161 / RFC 4998)** — Drop or paste a `.snap` file (binary, hex, or Base64), SPKI public key PEM, optional X.509 trust anchors, and optional RFC 4998 `.ers` Evidence Record:
+   - Verifies all **22 signature algorithms** — classical ECDSA (P-256/384/521), Ed25519, Ed448, FIPS 204 ML-DSA (44/65/87), FIPS 205 SLH-DSA-SHA2 (128s/f–256s/f), and all **8 Hybrid (`VHRHYB01`) Classical + Post-Quantum** algorithms.
+   - Inspects `SnapshotRecord` (`VHRSNAP1` / `VHRSNAP2`) fields and canonical audit attributes, embedded RFC 3161 `TimeStampToken`, embedded X.509 signer certificate chain, and multi-chain RFC 4998 `EvidenceRecord` renewals (§5.1 + §5.2).
+   - **1-Bit Tamper Lab** allowing independent bit flips in the `Record`, `Classical Sig`, or `PQC Sig` half of hybrid signatures.
+3. **MMR Playground & SecureLog Inspector** —
+   - Drop real on-disk `SecureLog` files (`mmr.dat`, `log.dat`, `log.idx`, optional `producers.idx`) for 100% client-side hash verification and replay-protection inspection.
+   - Or append live entries in the browser, click any SVG mountain node to inspect its 1-based position, height, and SHA-256 hash, export `VHRPRF01` proofs, and sign snapshots directly in the browser.
+
+## Language & Theme
+
+- Switch between **English** and **Deutsch** in the header (persisted in `localStorage` under `mmr.language`; live in-place switching without re-running crypto).
+- Automatic Light & Dark mode via `prefers-color-scheme`.
+
+## Development & Verification
+
+```bash
+npm install
+
+# Build static deployable site into dist/
+npm run build
+
+# Serve dist/ locally on http://127.0.0.1:4173/
+npm run serve
+
+# Full verification (lint, typecheck, build, check:dist, unit tests, Chromium E2E)
+npm run verify
+```
+
+## Related Repositories
+
+- [Vanaheimr/MMRConformanceTests](https://github.com/Vanaheimr/MMRConformanceTests) — Formal specification (`SPEC.md`), golden vectors, 3-way conformance tests, NIST ACVP KATs & benchmarks
+- [Vanaheimr/MerkleMountainRange.NET](https://github.com/Vanaheimr/MerkleMountainRange.NET) — C# / .NET 11 implementation
+- [Vanaheimr/MerkleMountainRange.TS](https://github.com/Vanaheimr/MerkleMountainRange.TS) — TypeScript (Node & Browser) implementation
+- [Vanaheimr/MerkleMountainRange.RS](https://github.com/Vanaheimr/MerkleMountainRange.RS) — Rust implementation
